@@ -1,0 +1,312 @@
+<Window x:Class="IOSClockWidget.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="iOS Lockscreen Clock" 
+        Height="220" 
+        Width="380" 
+        WindowStyle="None" 
+        AllowsTransparency="True" 
+        Background="Transparent" 
+        WindowStartupLocation="CenterScreen" 
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        MouseLeftButtonDown="Window_MouseLeftButtonDown" 
+        Loaded="Window_Loaded">
+    
+    <Window.Resources>
+        <!-- Custom Scrollbar/Context menu styles -->
+        <ContextMenu x:Key="WidgetContextMenu">
+            <MenuItem Header="Customize..." Click="Customize_Click">
+                <MenuItem.Icon>
+                    <TextBlock Text="⚙" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="#333"/>
+                </MenuItem.Icon>
+            </MenuItem>
+            <Separator/>
+            <MenuItem Header="Exit Widget" Click="Exit_Click">
+                <MenuItem.Icon>
+                    <TextBlock Text="❌" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="#900"/>
+                </MenuItem.Icon>
+            </MenuItem>
+        </ContextMenu>
+
+        <!-- Segmented/iOS Control Button Style -->
+        <Style x:Key="iOSButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#33FFFFFF"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border" Background="{TemplateBinding Background}" 
+                                CornerRadius="8" 
+                                BorderThickness="{TemplateBinding BorderThickness}" 
+                                BorderBrush="{TemplateBinding BorderBrush}" 
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#4DFFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#1AFFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Rounded Toggle Button Style for Customization (Font & Color selectors) -->
+        <Style x:Key="RoundChoiceButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="36"/>
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="Margin" Value="4"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="2"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Ellipse x:Name="bgEllipse" Fill="{TemplateBinding Background}"/>
+                            <Ellipse x:Name="borderEllipse" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="{TemplateBinding BorderThickness}" Margin="-2"/>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="borderEllipse" Property="Stroke" Value="#88FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <!-- Outer Container with Shadows and Acrylic Background -->
+    <Border x:Name="MainBorder" CornerRadius="28" Background="#44000000" BorderBrush="#25FFFFFF" BorderThickness="1.2" Margin="10" ContextMenu="{StaticResource WidgetContextMenu}">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="25" Color="#000000" Opacity="0.45" Direction="270" ShadowDepth="4"/>
+        </Border.Effect>
+        
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Main Clock Face Area -->
+            <StackPanel x:Name="ClockFaceArea" Grid.Row="0" VerticalAlignment="Center" HorizontalAlignment="Center" MouseLeftButtonDown="ClockFaceArea_MouseLeftButtonDown">
+                <StackPanel.Effect>
+                    <DropShadowEffect x:Name="TextShadow" BlurRadius="8" Color="#000000" Opacity="0.55" Direction="270" ShadowDepth="1.5"/>
+                </StackPanel.Effect>
+                <!-- Top edit hint (only shows up briefly on hover to let user know they can customize) -->
+                <TextBlock x:Name="EditHint" Text="Double-click to Customize" Foreground="#88FFFFFF" FontSize="9" HorizontalAlignment="Center" Margin="0,-14,0,6" Opacity="0" Visibility="Collapsed"/>
+                
+                <!-- iOS Top Date Label -->
+                <TextBlock x:Name="DateText" Text="TUESDAY, JULY 28" Foreground="#E0FFFFFF" FontSize="14" FontWeight="SemiBold" FontFamily="Segoe UI" HorizontalAlignment="Center" Margin="0,0,0,1"/>
+                
+                <!-- Main iOS Heavy Numeric Clock (Layered Liquid Glass Effect) -->
+                <Grid x:Name="ClockGrid" HorizontalAlignment="Center">
+                    <!-- Layer 1: Under-glass glow matching body color -->
+                    <TextBlock Text="{Binding ElementName=ClockText, Path=Text}" 
+                               FontFamily="{Binding ElementName=ClockText, Path=FontFamily}"
+                               FontWeight="{Binding ElementName=ClockText, Path=FontWeight}"
+                               FontSize="{Binding ElementName=ClockText, Path=FontSize}"
+                               Foreground="{Binding ElementName=ClockText, Path=Foreground}"
+                               Opacity="0.5"
+                               HorizontalAlignment="Center"
+                               Margin="0,-6,0,0">
+                        <TextBlock.Effect>
+                            <BlurEffect Radius="12"/>
+                        </TextBlock.Effect>
+                    </TextBlock>
+
+                    <!-- Layer 2: Main Clock Body (Gradients/Colors applied here) -->
+                    <TextBlock x:Name="ClockText" 
+                               Text="09:41" 
+                               FontSize="68" 
+                               FontWeight="Bold" 
+                               FontFamily="Segoe UI" 
+                               HorizontalAlignment="Center" 
+                               Margin="0,-6,0,0"/>
+
+                    <!-- Layer 3: Specular Highlight (reflection on the top-left curve of the glass) -->
+                    <TextBlock Text="{Binding ElementName=ClockText, Path=Text}" 
+                               FontFamily="{Binding ElementName=ClockText, Path=FontFamily}"
+                               FontWeight="{Binding ElementName=ClockText, Path=FontWeight}"
+                               FontSize="{Binding ElementName=ClockText, Path=FontSize}"
+                               HorizontalAlignment="Center"
+                               Margin="0.8,-7.2,-0.8,1.2"
+                               Opacity="0.75">
+                        <TextBlock.Foreground>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="#FFFFFF" Offset="0.0"/>
+                                <GradientStop Color="#60FFFFFF" Offset="0.25"/>
+                                <GradientStop Color="Transparent" Offset="0.45"/>
+                            </LinearGradientBrush>
+                        </TextBlock.Foreground>
+                    </TextBlock>
+
+                    <!-- Layer 4: Refraction Shadow (depth shadow on the bottom-right edge of the glass) -->
+                    <TextBlock Text="{Binding ElementName=ClockText, Path=Text}" 
+                               FontFamily="{Binding ElementName=ClockText, Path=FontFamily}"
+                               FontWeight="{Binding ElementName=ClockText, Path=FontWeight}"
+                               FontSize="{Binding ElementName=ClockText, Path=FontSize}"
+                               HorizontalAlignment="Center"
+                               Margin="-0.8,-4.8,0.8,-1.2"
+                               Opacity="0.3">
+                        <TextBlock.Foreground>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="Transparent" Offset="0.5"/>
+                                <GradientStop Color="#000000" Offset="1.0"/>
+                            </LinearGradientBrush>
+                        </TextBlock.Foreground>
+                    </TextBlock>
+                </Grid>
+
+                <!-- Seconds/Status indicator (optional) -->
+                <TextBlock x:Name="SecondsText" Text="55" Foreground="#A0FFFFFF" FontSize="12" FontWeight="Normal" FontFamily="Segoe UI" HorizontalAlignment="Center" Margin="0,-2,0,0" Visibility="Collapsed"/>
+            </StackPanel>
+
+            <!-- Slide-up Customize Drawer -->
+            <Border x:Name="CustomizeDrawer" Grid.Row="1" Background="#E5121214" CornerRadius="0,0,28,28" BorderBrush="#20FFFFFF" BorderThickness="0,1,0,0" Visibility="Collapsed">
+                <StackPanel Margin="16,12,16,16">
+                    <TextBlock Text="CUSTOMIZE LOCKSCREEN CLOCK" Foreground="#88FFFFFF" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,0,0,12"/>
+                    
+                    <!-- Font Selection Row -->
+                    <TextBlock Text="FONT STYLE" Foreground="#88FFFFFF" FontSize="9" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,12">
+                        <Button Style="{StaticResource RoundChoiceButtonStyle}" Background="#33FFFFFF" Click="Font_Click" Tag="Segoe UI Semibold" ToolTip="Modern Sans">
+                            <TextBlock Text="Aa" FontFamily="Segoe UI Semibold" Foreground="White" FontSize="13"/>
+                        </Button>
+                        <Button Style="{StaticResource RoundChoiceButtonStyle}" Background="#33FFFFFF" Click="Font_Click" Tag="Georgia" ToolTip="Classic Serif">
+                            <TextBlock Text="Aa" FontFamily="Georgia" Foreground="White" FontSize="13"/>
+                        </Button>
+                        <Button Style="{StaticResource RoundChoiceButtonStyle}" Background="#33FFFFFF" Click="Font_Click" Tag="Arial Rounded MT Bold" ToolTip="Rounded">
+                            <TextBlock Text="Aa" FontFamily="Arial Rounded MT Bold" Foreground="White" FontSize="13"/>
+                        </Button>
+                        <Button Style="{StaticResource RoundChoiceButtonStyle}" Background="#33FFFFFF" Click="Font_Click" Tag="Impact" ToolTip="Heavy">
+                            <TextBlock Text="Aa" FontFamily="Impact" Foreground="White" FontSize="13"/>
+                        </Button>
+                        <Button Style="{StaticResource RoundChoiceButtonStyle}" Background="#33FFFFFF" Click="Font_Click" Tag="Consolas" ToolTip="Monospace/Retro">
+                            <TextBlock Text="Aa" FontFamily="Consolas" Foreground="White" FontSize="13"/>
+                        </Button>
+                        <Button Style="{StaticResource RoundChoiceButtonStyle}" Background="#33FFFFFF" Click="Font_Click" Tag="Segoe Script" ToolTip="Script/Fancy">
+                            <TextBlock Text="Aa" FontFamily="Segoe Script" Foreground="White" FontSize="11"/>
+                        </Button>
+                    </StackPanel>
+
+                    <!-- Color Selection Row -->
+                    <TextBlock Text="COLOR TINT" Foreground="#88FFFFFF" FontSize="9" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                                             <!-- Quick Color Circles -->
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" HorizontalAlignment="Center">
+                            <!-- Gradient button -->
+                            <Button Style="{StaticResource RoundChoiceButtonStyle}" Click="Color_Click" Tag="WelcomeGradient" ToolTip="Welcome Gradient">
+                                <Button.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                        <GradientStop Color="#F3E9C4" Offset="0.0"/>
+                                        <GradientStop Color="#75D2FA" Offset="0.55"/>
+                                        <GradientStop Color="#007AFF" Offset="1.0"/>
+                                    </LinearGradientBrush>
+                                </Button.Background>
+                            </Button>
+                            
+                            <!-- Clear Glass button -->
+                            <Button Style="{StaticResource RoundChoiceButtonStyle}" Click="Color_Click" Tag="ClearGlass" ToolTip="3D Clear Glass Effect">
+                                <Button.Background>
+                                    <RadialGradientBrush>
+                                        <GradientStop Color="#CCFFFFFF" Offset="0.0"/>
+                                        <GradientStop Color="#22FFFFFF" Offset="0.75"/>
+                                        <GradientStop Color="#66000000" Offset="1.0"/>
+                                    </RadialGradientBrush>
+                                </Button.Background>
+                            </Button>
+
+                            <Button Style="{StaticResource RoundChoiceButtonStyle}" Background="#FFFFFF" Click="Color_Click" Tag="#FFFFFF"/>
+                            <Button Style="{StaticResource RoundChoiceButtonStyle}" Background="#FFF0B3" Click="Color_Click" Tag="#FFF0B3"/>
+                            <Button Style="{StaticResource RoundChoiceButtonStyle}" Background="#FFB3B3" Click="Color_Click" Tag="#FFB3B3"/>
+                            <Button Style="{StaticResource RoundChoiceButtonStyle}" Background="#E6B3FF" Click="Color_Click" Tag="#E6B3FF"/>
+                            <Button Style="{StaticResource RoundChoiceButtonStyle}" Background="#B3D9FF" Click="Color_Click" Tag="#B3D9FF"/>
+                            <Button Style="{StaticResource RoundChoiceButtonStyle}" Background="#B3FFEC" Click="Color_Click" Tag="#B3FFEC"/>
+                        </StackPanel>
+
+                        <!-- Custom Hex Entry -->
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="6,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="#" Foreground="#A0FFFFFF" VerticalAlignment="Center" FontSize="12" Margin="0,0,2,0"/>
+                            <TextBox x:Name="HexInput" Width="55" Background="#22FFFFFF" Foreground="White" BorderThickness="0" Padding="4,2" FontSize="11" MaxLength="6" TextChanged="HexInput_TextChanged" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Font Size Slider -->
+                    <TextBlock Text="FONT SIZE" Foreground="#88FFFFFF" FontSize="9" FontWeight="SemiBold" Margin="0,4,0,2"/>
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Slider x:Name="FontSizeSlider" Grid.Column="0" Minimum="48" Maximum="96" TickFrequency="2" IsSnapToTickEnabled="True" ValueChanged="FontSizeSlider_ValueChanged" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="FontSizeValueText" Grid.Column="1" Text="68pt" Foreground="White" FontSize="11" Margin="8,0,0,0" Width="30" TextAlignment="Right" VerticalAlignment="Center"/>
+                    </Grid>
+
+                    <!-- Backdrop Style (Clear, Translucent, Acrylic) -->
+                    <TextBlock Text="BACKDROP STYLE" Foreground="#88FFFFFF" FontSize="9" FontWeight="SemiBold" Margin="0,4,0,4"/>
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1*"/>
+                            <ColumnDefinition Width="1*"/>
+                            <ColumnDefinition Width="1*"/>
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="BackdropClearBtn" Grid.Column="0" Style="{StaticResource iOSButtonStyle}" Content="Clear" Margin="0,0,4,0" Click="BackdropStyle_Click" Tag="Clear"/>
+                        <Button x:Name="BackdropTranslucentBtn" Grid.Column="1" Style="{StaticResource iOSButtonStyle}" Content="Translucent" Margin="2,0,2,0" Click="BackdropStyle_Click" Tag="Translucent"/>
+                        <Button x:Name="BackdropAcrylicBtn" Grid.Column="2" Style="{StaticResource iOSButtonStyle}" Content="Acrylic" Margin="4,0,0,0" Click="BackdropStyle_Click" Tag="Acrylic"/>
+                    </Grid>
+
+                    <!-- Background Opacity Slider -->
+                    <TextBlock Text="BACKGROUND OPACITY" Foreground="#88FFFFFF" FontSize="9" FontWeight="SemiBold" Margin="0,4,0,2"/>
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Slider x:Name="OpacitySlider" Grid.Column="0" Minimum="0" Maximum="1" TickFrequency="0.05" IsSnapToTickEnabled="True" ValueChanged="OpacitySlider_ValueChanged" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="OpacityValueText" Grid.Column="1" Text="85%" Foreground="White" FontSize="11" Margin="8,0,0,0" Width="30" TextAlignment="Right" VerticalAlignment="Center"/>
+                    </Grid>
+
+                    <!-- Extra settings and buttons -->
+                    <Grid Margin="0,4,0,16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1*"/>
+                            <ColumnDefinition Width="1*"/>
+                        </Grid.ColumnDefinitions>
+                        
+                        <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                            <!-- Time Format Toggle -->
+                            <CheckBox x:Name="FormatCheckbox" Content="24-Hour Format" Foreground="White" FontSize="11" Margin="0,2" Checked="FormatCheckbox_Changed" Unchecked="FormatCheckbox_Changed"/>
+                            <!-- Show Seconds -->
+                            <CheckBox x:Name="SecondsCheckbox" Content="Show Seconds" Foreground="White" FontSize="11" Margin="0,2" Checked="SecondsCheckbox_Changed" Unchecked="SecondsCheckbox_Changed"/>
+                        </StackPanel>
+                        
+                        <StackPanel Grid.Column="1" Margin="6,0,0,0">
+                            <!-- Always on Top -->
+                            <CheckBox x:Name="TopmostCheckbox" Content="Always on Top" Foreground="White" FontSize="11" Margin="0,2" Checked="TopmostCheckbox_Changed" Unchecked="TopmostCheckbox_Changed"/>
+                            <!-- Drag/Reset -->
+                            <Button Style="{StaticResource iOSButtonStyle}" Content="Reset Position" Click="ResetPosition_Click" Height="20" Padding="4,1" FontSize="10" HorizontalAlignment="Left" Margin="0,2,0,0"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Done Button -->
+                    <Button Style="{StaticResource iOSButtonStyle}" Content="Done" Click="Done_Click" Background="#4A37B34A" Width="100" HorizontalAlignment="Center"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Border>
+</Window>
