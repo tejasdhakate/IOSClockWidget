@@ -1,31 +1,35 @@
 using System;
-using System.IO;
-using System.Runtime.InteropServices;
+using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using IOSClockWidget.Widgets;
 
 namespace IOSClockWidget
 {
     public partial class MainWindow : Window
     {
-        private DispatcherTimer _timer;
-        private AppSettings _settings;
+        private readonly DispatcherTimer _timer;
+        private readonly AppSettings _settings;
         private bool _isCustomizing = false;
         private bool _isInitializing = true;
+
+        private CalendarWidgetWindow? _calendarWindow;
+        private SystemMonitorWidgetWindow? _systemWindow;
+        private WeatherWidgetWindow? _weatherWindow;
+        private WorldClockWidgetWindow? _worldClockWindow;
+        private NotesWidgetWindow? _notesWindow;
+        private TimerWidgetWindow? _timerWindow;
 
         public MainWindow()
         {
             InitializeComponent();
-
-            // Load settings
             _settings = AppSettings.Load();
 
-            // Set up 100ms clock loop (fast enough to support seconds updating smoothly)
             _timer = new DispatcherTimer
             {
                 Interval = TimeSpan.FromMilliseconds(100)
@@ -33,42 +37,33 @@ namespace IOSClockWidget
             _timer.Tick += Timer_Tick;
             _timer.Start();
 
-            // Register location change tracking
-            this.LocationChanged += Window_LocationChanged;
-
-            // Register hover hint triggers
-            this.MouseEnter += MainWindow_MouseEnter;
-            this.MouseLeave += MainWindow_MouseLeave;
+            LocationChanged += Window_LocationChanged;
+            MouseEnter += MainWindow_MouseEnter;
+            MouseLeave += MainWindow_MouseLeave;
         }
 
         private void Window_Loaded(object? sender, RoutedEventArgs e)
         {
-            // Apply loaded settings
             ApplySettings();
+            SyncWidgetWindows();
 
-            // Restore position
-            if (_settings.WindowX >= 0 && _settings.WindowY >= 0)
+            if (_settings.WindowX >= 0 && _settings.WindowY >= 0 &&
+                _settings.WindowX < SystemParameters.VirtualScreenWidth &&
+                _settings.WindowY < SystemParameters.VirtualScreenHeight)
             {
-                // Ensure coordinates are on screen
-                if (_settings.WindowX < SystemParameters.VirtualScreenWidth &&
-                    _settings.WindowY < SystemParameters.VirtualScreenHeight)
-                {
-                    this.Left = _settings.WindowX;
-                    this.Top = _settings.WindowY;
-                }
+                Left = _settings.WindowX;
+                Top = _settings.WindowY;
             }
 
-            // Enable acrylic/blur behind the window
-            if (_settings.AcrylicBlurEnabled && _settings.BackgroundOpacity > 0.05)
-            {
-                EnableAcrylicBlur();
-            }
-            else
-            {
-                DisableAcrylicBlur();
-            }
-
+            Win32GlassHelper.SetAcrylicBlur(this, _settings.AcrylicBlurEnabled && _settings.BackgroundOpacity > 0.05);
             _isInitializing = false;
+        }
+
+        protected override void OnClosed(EventArgs e)
+        {
+            _timer.Stop();
+            CloseAllChildWidgets();
+            base.OnClosed(e);
         }
 
         private void Timer_Tick(object? sender, EventArgs e)
@@ -79,11 +74,8 @@ namespace IOSClockWidget
         private void UpdateClock()
         {
             DateTime now = DateTime.Now;
-            
-            // Format date like iOS (e.g. "TUESDAY, JULY 28")
             DateText.Text = now.ToString("dddd, MMMM d").ToUpper();
 
-            // Time format
             string format = _settings.Is24HourFormat ? "HH:mm" : "h:mm";
             ClockText.Text = now.ToString(format);
 
@@ -104,8 +96,6 @@ namespace IOSClockWidget
             var font = new FontFamily(_settings.FontFamilyName);
             ClockText.FontFamily = font;
             SecondsText.FontFamily = font;
-            
-            // Keep date text in a clean, legible sans-serif font at all times (like iOS does)
             DateText.FontFamily = new FontFamily("Segoe UI Semibold, SF Pro Text, Arial, sans-serif");
 
             // 2. Color
@@ -113,7 +103,6 @@ namespace IOSClockWidget
             {
                 if (_settings.FontColorHex.Equals("WelcomeGradient", StringComparison.OrdinalIgnoreCase))
                 {
-                    // Create the beautiful gradient brush matching the "welcome" design
                     var gradient = new LinearGradientBrush
                     {
                         StartPoint = new Point(0, 0),
@@ -122,10 +111,8 @@ namespace IOSClockWidget
                     gradient.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#F3E9C4"), 0.0));
                     gradient.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#75D2FA"), 0.55));
                     gradient.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#007AFF"), 1.0));
-
                     ClockText.Foreground = gradient;
 
-                    // Keep date text as a highly legible solid color matching the core gradient tint (teal/cyan)
                     DateText.Foreground = new SolidColorBrush(Color.FromArgb(235, 117, 210, 250));
 
                     var secondsGradient = new LinearGradientBrush
@@ -140,7 +127,6 @@ namespace IOSClockWidget
                 }
                 else if (_settings.FontColorHex.Equals("ClearGlass", StringComparison.OrdinalIgnoreCase))
                 {
-                    // Translucent base color for 3D liquid glass specular/shadow reflection overlay
                     ClockText.Foreground = new SolidColorBrush(Color.FromArgb(45, 255, 255, 255));
                     DateText.Foreground = new SolidColorBrush(Color.FromArgb(200, 255, 255, 255));
                     SecondsText.Foreground = new SolidColorBrush(Color.FromArgb(150, 255, 255, 255));
@@ -150,126 +136,164 @@ namespace IOSClockWidget
                     var color = (Color)ColorConverter.ConvertFromString(_settings.FontColorHex);
                     var brush = new SolidColorBrush(color);
                     ClockText.Foreground = brush;
-                    DateText.Foreground = new SolidColorBrush(Color.FromArgb(
-                        (byte)(color.A * 0.85), // slightly transparent for iOS secondary text
-                        color.R,
-                        color.G,
-                        color.B
-                    ));
-                    SecondsText.Foreground = new SolidColorBrush(Color.FromArgb(
-                        (byte)(color.A * 0.7),
-                        color.R,
-                        color.G,
-                        color.B
-                    ));
+                    DateText.Foreground = new SolidColorBrush(Color.FromArgb((byte)(color.A * 0.85), color.R, color.G, color.B));
+                    SecondsText.Foreground = new SolidColorBrush(Color.FromArgb((byte)(color.A * 0.7), color.R, color.G, color.B));
                 }
             }
             catch
             {
-                // Fallback to white if hex is invalid
                 ClockText.Foreground = Brushes.White;
                 DateText.Foreground = new SolidColorBrush(Color.FromArgb(220, 255, 255, 255));
                 SecondsText.Foreground = new SolidColorBrush(Color.FromArgb(180, 255, 255, 255));
             }
 
-            // 3. UI control states in customization drawer
+            // 3. UI controls sync
+            bool prevInit = _isInitializing;
+            _isInitializing = true;
+
             FormatCheckbox.IsChecked = _settings.Is24HourFormat;
             SecondsCheckbox.IsChecked = _settings.ShowSeconds;
             TopmostCheckbox.IsChecked = _settings.IsTopmost;
-            this.Topmost = _settings.IsTopmost;
-            
-            if (_settings.FontColorHex.Equals("WelcomeGradient", StringComparison.OrdinalIgnoreCase))
-            {
-                HexInput.Text = "GRADIENT";
-            }
-            else if (_settings.FontColorHex.Equals("ClearGlass", StringComparison.OrdinalIgnoreCase))
-            {
-                HexInput.Text = "GLASS";
-            }
-            else
-            {
-                HexInput.Text = _settings.FontColorHex.TrimStart('#');
-            }
+            Topmost = _settings.IsTopmost;
 
-            // Sliders and backdrop styles
+            CalendarToggle.IsChecked = _settings.ShowCalendar;
+            SystemToggle.IsChecked = _settings.ShowSystemMonitor;
+            WeatherToggle.IsChecked = _settings.ShowWeather;
+            WorldClockToggle.IsChecked = _settings.ShowWorldClock;
+            NotesToggle.IsChecked = _settings.ShowNotes;
+            TimerToggle.IsChecked = _settings.ShowTimer;
+
+            CalendarMondayCheckbox.IsChecked = _settings.CalendarStartMonday;
+            CpuBarCheckbox.IsChecked = _settings.ShowCpuBar;
+            RamBarCheckbox.IsChecked = _settings.ShowRamBar;
+            BatteryBarCheckbox.IsChecked = _settings.ShowBatteryBar;
+
+            WeatherCityInput.Text = _settings.WeatherCity;
+            WeatherCelsiusCheckbox.IsChecked = _settings.WeatherUseCelsius;
+            TimerWorkInput.Text = _settings.TimerWorkMinutes.ToString();
+            TimerBreakInput.Text = _settings.TimerBreakMinutes.ToString();
+
+            var activeIds = new HashSet<string>(_settings.WorldClockZones.Select(z => z.TimeZoneId), StringComparer.OrdinalIgnoreCase);
+            TzNewYork.IsChecked = activeIds.Contains("Eastern Standard Time");
+            TzLondon.IsChecked = activeIds.Contains("GMT Standard Time");
+            TzTokyo.IsChecked = activeIds.Contains("Tokyo Standard Time");
+            TzDubai.IsChecked = activeIds.Contains("Arabian Standard Time");
+            TzSingapore.IsChecked = activeIds.Contains("Singapore Standard Time");
+            TzSydney.IsChecked = activeIds.Contains("AUS Eastern Standard Time");
+            TzSF.IsChecked = activeIds.Contains("Pacific Standard Time");
+
+            if (_settings.FontColorHex.Equals("WelcomeGradient", StringComparison.OrdinalIgnoreCase))
+                HexInput.Text = "GRADIENT";
+            else if (_settings.FontColorHex.Equals("ClearGlass", StringComparison.OrdinalIgnoreCase))
+                HexInput.Text = "GLASS";
+            else
+                HexInput.Text = _settings.FontColorHex.TrimStart('#');
+
             OpacitySlider.Value = _settings.BackgroundOpacity;
             OpacityValueText.Text = $"{(int)(_settings.BackgroundOpacity * 100)}%";
-            
+
             FontSizeSlider.Value = _settings.FontSize;
             FontSizeValueText.Text = $"{(int)_settings.FontSize}pt";
             ClockText.FontSize = _settings.FontSize;
 
             var activeBg = new SolidColorBrush(Color.FromArgb(120, 255, 255, 255));
             var inactiveBg = new SolidColorBrush(Color.FromArgb(34, 255, 255, 255));
-            if (BackdropClearBtn != null) BackdropClearBtn.Background = _settings.BackdropStyle == "Clear" ? activeBg : inactiveBg;
-            if (BackdropTranslucentBtn != null) BackdropTranslucentBtn.Background = _settings.BackdropStyle == "Translucent" ? activeBg : inactiveBg;
-            if (BackdropAcrylicBtn != null) BackdropAcrylicBtn.Background = _settings.BackdropStyle == "Acrylic" ? activeBg : inactiveBg;
+            BackdropClearBtn.Background = _settings.BackdropStyle == "Clear" ? activeBg : inactiveBg;
+            BackdropTranslucentBtn.Background = _settings.BackdropStyle == "Translucent" ? activeBg : inactiveBg;
+            BackdropAcrylicBtn.Background = _settings.BackdropStyle == "Acrylic" ? activeBg : inactiveBg;
 
-            // 4. Background and Opacity
-            try
-            {
-                var bgColor = (Color)ColorConverter.ConvertFromString(_settings.BackgroundTintHex);
-                byte alpha = (byte)(_settings.BackgroundOpacity * 255);
-                MainBorder.Background = new SolidColorBrush(Color.FromArgb(alpha, bgColor.R, bgColor.G, bgColor.B));
-            }
-            catch
-            {
-                MainBorder.Background = new SolidColorBrush(Color.FromArgb(180, 20, 20, 22));
-            }
+            _isInitializing = prevInit;
 
-            // Adjust border and shadow based on background opacity
-            if (_settings.BackgroundOpacity <= 0.05)
+            // 4. Card Background & Opacity
+            Win32GlassHelper.ApplyCardStyle(this, MainBorder, _settings);
+
+            if (TextShadow != null)
             {
-                MainBorder.BorderThickness = new Thickness(0);
-                MainBorder.Background = Brushes.Transparent;
-                
-                // Maximize text shadow for readability on desktop wallpapers
-                if (TextShadow != null)
+                if (_settings.BackgroundOpacity <= 0.05)
                 {
                     TextShadow.Opacity = 0.7;
                     TextShadow.BlurRadius = 12;
                 }
-            }
-            else
-            {
-                MainBorder.BorderThickness = new Thickness(1.2);
-                
-                // Subtle text shadow since background card is active
-                if (TextShadow != null)
+                else
                 {
                     TextShadow.Opacity = 0.3;
                     TextShadow.BlurRadius = 6;
                 }
             }
 
-            // Manage Win32 composition blur
-            if (!_isInitializing)
-            {
-                if (_settings.AcrylicBlurEnabled && _settings.BackgroundOpacity > 0.05)
-                {
-                    EnableAcrylicBlur();
-                }
-                else
-                {
-                    DisableAcrylicBlur();
-                }
-            }
-
             UpdateClock();
+            ApplySettingsToChildWidgets();
         }
 
-        // Window dragging logic
+        private void SyncWidgetWindows()
+        {
+            SyncWindow(ref _calendarWindow, _settings.ShowCalendar,
+                () => new CalendarWidgetWindow(_settings, () => ToggleCustomize(true), () => { _settings.ShowCalendar = false; _settings.Save(); ApplySettings(); SyncWidgetWindows(); }));
+
+            SyncWindow(ref _systemWindow, _settings.ShowSystemMonitor,
+                () => new SystemMonitorWidgetWindow(_settings, () => ToggleCustomize(true), () => { _settings.ShowSystemMonitor = false; _settings.Save(); ApplySettings(); SyncWidgetWindows(); }));
+
+            SyncWindow(ref _weatherWindow, _settings.ShowWeather,
+                () => new WeatherWidgetWindow(_settings, () => ToggleCustomize(true), () => { _settings.ShowWeather = false; _settings.Save(); ApplySettings(); SyncWidgetWindows(); }));
+
+            SyncWindow(ref _worldClockWindow, _settings.ShowWorldClock,
+                () => new WorldClockWidgetWindow(_settings, () => ToggleCustomize(true), () => { _settings.ShowWorldClock = false; _settings.Save(); ApplySettings(); SyncWidgetWindows(); }));
+
+            SyncWindow(ref _notesWindow, _settings.ShowNotes,
+                () => new NotesWidgetWindow(_settings, () => ToggleCustomize(true), () => { _settings.ShowNotes = false; _settings.Save(); ApplySettings(); SyncWidgetWindows(); }));
+
+            SyncWindow(ref _timerWindow, _settings.ShowTimer,
+                () => new TimerWidgetWindow(_settings, () => ToggleCustomize(true), () => { _settings.ShowTimer = false; _settings.Save(); ApplySettings(); SyncWidgetWindows(); }));
+        }
+
+        private static void SyncWindow<T>(ref T? instance, bool shouldShow, Func<T> factory) where T : Window
+        {
+            if (shouldShow)
+            {
+                if (instance == null)
+                {
+                    instance = factory();
+                    instance.Show();
+                }
+            }
+            else if (instance != null)
+            {
+                instance.Close();
+                instance = null;
+            }
+        }
+
+        private void ApplySettingsToChildWidgets()
+        {
+            _calendarWindow?.ApplySettings();
+            _systemWindow?.ApplySettings();
+            _weatherWindow?.ApplySettings();
+            _worldClockWindow?.ApplySettings();
+            _notesWindow?.ApplySettings();
+            _timerWindow?.ApplySettings();
+        }
+
+        private void CloseAllChildWidgets()
+        {
+            _calendarWindow?.Close(); _calendarWindow = null;
+            _systemWindow?.Close(); _systemWindow = null;
+            _weatherWindow?.Close(); _weatherWindow = null;
+            _worldClockWindow?.Close(); _worldClockWindow = null;
+            _notesWindow?.Close(); _notesWindow = null;
+            _timerWindow?.Close(); _timerWindow = null;
+        }
+
+        // Window dragging
         private void Window_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
             if (e.ChangedButton == MouseButton.Left && !_isCustomizing)
             {
-                this.DragMove();
+                try { DragMove(); } catch { }
             }
         }
 
         private void ClockFaceArea_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
-            // Allows double-click to customize
             if (e.ClickCount == 2)
             {
                 ToggleCustomize(!_isCustomizing);
@@ -280,8 +304,8 @@ namespace IOSClockWidget
         {
             if (!_isInitializing && !_isCustomizing)
             {
-                _settings.WindowX = this.Left;
-                _settings.WindowY = this.Top;
+                _settings.WindowX = Left;
+                _settings.WindowY = Top;
                 _settings.Save();
             }
         }
@@ -299,13 +323,13 @@ namespace IOSClockWidget
         private void MainWindow_MouseLeave(object sender, MouseEventArgs e)
         {
             var anim = new DoubleAnimation(0.0, TimeSpan.FromSeconds(0.2));
-            anim.Completed += (s, ev) => {
+            anim.Completed += (s, ev) =>
+            {
                 if (!_isCustomizing) EditHint.Visibility = Visibility.Collapsed;
             };
             EditHint.BeginAnimation(TextBlock.OpacityProperty, anim);
         }
 
-        // Toggle the iOS customize drawer with size animation
         private void ToggleCustomize(bool show)
         {
             if (show)
@@ -316,11 +340,11 @@ namespace IOSClockWidget
 
                 DoubleAnimation anim = new DoubleAnimation
                 {
-                    To = 450, // Expanded slightly to fit font size and backdrop style rows
+                    To = 600,
                     Duration = TimeSpan.FromSeconds(0.25),
                     EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseInOut }
                 };
-                this.BeginAnimation(Window.HeightProperty, anim);
+                BeginAnimation(HeightProperty, anim);
             }
             else
             {
@@ -334,14 +358,13 @@ namespace IOSClockWidget
                 {
                     CustomizeDrawer.Visibility = Visibility.Collapsed;
                     _isCustomizing = false;
-                    // Save window size and settings
                     _settings.Save();
                 };
-                this.BeginAnimation(Window.HeightProperty, anim);
+                BeginAnimation(HeightProperty, anim);
             }
         }
 
-        // Customization event handlers
+        // Clock & theme handlers
         private void Font_Click(object sender, RoutedEventArgs e)
         {
             if (sender is Button btn && btn.Tag is string fontFamily)
@@ -368,8 +391,7 @@ namespace IOSClockWidget
                 raw.Equals("GLASS", StringComparison.OrdinalIgnoreCase)) return;
             if (raw.Length == 6)
             {
-                string cleanHex = "#" + raw;
-                _settings.FontColorHex = cleanHex;
+                _settings.FontColorHex = "#" + raw;
                 ApplySettings();
             }
         }
@@ -400,9 +422,7 @@ namespace IOSClockWidget
             if (_isInitializing) return;
             _settings.FontSize = FontSizeSlider.Value;
             if (FontSizeValueText != null)
-            {
                 FontSizeValueText.Text = $"{(int)_settings.FontSize}pt";
-            }
             ApplySettings();
         }
 
@@ -411,8 +431,7 @@ namespace IOSClockWidget
             if (_isInitializing || sender is not Button btn) return;
             string style = btn.Tag as string ?? "Translucent";
             _settings.BackdropStyle = style;
-            
-            // Sync opacity and blur based on backdrop style click
+
             if (style == "Clear")
             {
                 _settings.BackgroundOpacity = 0.0;
@@ -437,136 +456,112 @@ namespace IOSClockWidget
             if (_isInitializing) return;
             _settings.BackgroundOpacity = OpacitySlider.Value;
             if (OpacityValueText != null)
-            {
                 OpacityValueText.Text = $"{(int)(_settings.BackgroundOpacity * 100)}%";
-            }
             ApplySettings();
+        }
+
+        // Widget toggle & setting handlers
+        private void WidgetToggle_Changed(object? sender, RoutedEventArgs e)
+        {
+            if (_isInitializing) return;
+            _settings.ShowCalendar = CalendarToggle.IsChecked ?? false;
+            _settings.ShowSystemMonitor = SystemToggle.IsChecked ?? false;
+            _settings.ShowWeather = WeatherToggle.IsChecked ?? false;
+            _settings.ShowWorldClock = WorldClockToggle.IsChecked ?? false;
+            _settings.ShowNotes = NotesToggle.IsChecked ?? false;
+            _settings.ShowTimer = TimerToggle.IsChecked ?? false;
+            _settings.Save();
+            SyncWidgetWindows();
+        }
+
+        private void WidgetOption_Changed(object? sender, RoutedEventArgs e)
+        {
+            if (_isInitializing) return;
+            _settings.CalendarStartMonday = CalendarMondayCheckbox.IsChecked ?? true;
+            _settings.ShowCpuBar = CpuBarCheckbox.IsChecked ?? true;
+            _settings.ShowRamBar = RamBarCheckbox.IsChecked ?? true;
+            _settings.ShowBatteryBar = BatteryBarCheckbox.IsChecked ?? true;
+            _settings.Save();
+            ApplySettingsToChildWidgets();
+        }
+
+        private void ApplyWeatherCity_Click(object? sender, RoutedEventArgs e)
+        {
+            string city = WeatherCityInput.Text.Trim();
+            if (!string.IsNullOrEmpty(city))
+            {
+                _settings.WeatherCity = city;
+                _settings.Save();
+                _weatherWindow?.ApplySettings();
+                _weatherWindow?.RefreshNow();
+            }
+        }
+
+        private void WeatherUnit_Changed(object? sender, RoutedEventArgs e)
+        {
+            if (_isInitializing) return;
+            _settings.WeatherUseCelsius = WeatherCelsiusCheckbox.IsChecked ?? true;
+            _settings.Save();
+            _weatherWindow?.RefreshNow();
+        }
+
+        private void ApplyTimerSettings_Click(object? sender, RoutedEventArgs e)
+        {
+            if (int.TryParse(TimerWorkInput.Text.Trim(), out int work) && work >= 1 && work <= 180)
+                _settings.TimerWorkMinutes = work;
+            if (int.TryParse(TimerBreakInput.Text.Trim(), out int brk) && brk >= 1 && brk <= 60)
+                _settings.TimerBreakMinutes = brk;
+
+            _settings.Save();
+            _timerWindow?.ApplySettings();
+        }
+
+        private void WorldClockCity_Changed(object? sender, RoutedEventArgs e)
+        {
+            if (_isInitializing || sender is not CheckBox cb || cb.Tag is not string raw) return;
+            string[] parts = raw.Split('|');
+            if (parts.Length != 2) return;
+
+            string label = parts[0];
+            string tzId = parts[1];
+
+            _settings.WorldClockZones.RemoveAll(z => z.TimeZoneId.Equals(tzId, StringComparison.OrdinalIgnoreCase));
+            if (cb.IsChecked == true)
+            {
+                _settings.WorldClockZones.Add(new WorldClockEntry { Label = label, TimeZoneId = tzId });
+            }
+
+            _settings.Save();
+            _worldClockWindow?.ApplySettings();
         }
 
         private void ResetPosition_Click(object? sender, RoutedEventArgs e)
         {
             double screenWidth = SystemParameters.PrimaryScreenWidth;
             double screenHeight = SystemParameters.PrimaryScreenHeight;
-            this.Left = (screenWidth - this.Width) / 2;
-            this.Top = (screenHeight - this.Height) / 2;
-            _settings.WindowX = this.Left;
-            _settings.WindowY = this.Top;
+            Left = (screenWidth - Width) / 2;
+            Top = (screenHeight - Height) / 2;
+            _settings.WindowX = Left;
+            _settings.WindowY = Top;
+
+            _calendarWindow?.ResetPosition();
+            _systemWindow?.ResetPosition();
+            _weatherWindow?.ResetPosition();
+            _worldClockWindow?.ResetPosition();
+            _notesWindow?.ResetPosition();
+            _timerWindow?.ResetPosition();
+
             _settings.Save();
         }
 
-        private void Done_Click(object? sender, RoutedEventArgs e)
-        {
-            ToggleCustomize(false);
-        }
-
-        private void Customize_Click(object? sender, RoutedEventArgs e)
-        {
-            ToggleCustomize(true);
-        }
+        private void Done_Click(object? sender, RoutedEventArgs e) => ToggleCustomize(false);
+        private void Customize_Click(object? sender, RoutedEventArgs e) => ToggleCustomize(true);
 
         private void Exit_Click(object? sender, RoutedEventArgs e)
         {
             _settings.Save();
+            CloseAllChildWidgets();
             Application.Current.Shutdown();
         }
-
-        #region Win32 Acrylic Glass Interop
-
-        [DllImport("user32.dll")]
-        private static extern int SetWindowCompositionAttribute(IntPtr hwnd, ref WindowCompositionAttributeData data);
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct WindowCompositionAttributeData
-        {
-            public WindowCompositionAttribute Attribute;
-            public IntPtr Data;
-            public int SizeOfData;
-        }
-
-        private enum WindowCompositionAttribute
-        {
-            WCA_ACCENT_POLICY = 19
-        }
-
-        private enum AccentState
-        {
-            ACCENT_DISABLED = 0,
-            ACCENT_ENABLE_GRADIENT = 1,
-            ACCENT_ENABLE_TRANSPARENTGRADIENT = 2,
-            ACCENT_ENABLE_BLURBEHIND = 3,
-            ACCENT_ENABLE_ACRYLICBLURBEHIND = 4
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct AccentPolicy
-        {
-            public AccentState AccentState;
-            public int AccentFlags;
-            public int GradientColor; // ABGR Tint
-            public int AnimationId;
-        }
-
-        private void EnableAcrylicBlur()
-        {
-            try
-            {
-                var windowHelper = new WindowInteropHelper(this);
-                
-                // 0x66000000 -> 40% opacity black tint (ABGR format)
-                var accent = new AccentPolicy
-                {
-                    AccentState = AccentState.ACCENT_ENABLE_ACRYLICBLURBEHIND,
-                    GradientColor = 0x55111111 // 33% gray-black tint
-                };
-
-                var accentSize = Marshal.SizeOf(accent);
-                var accentPtr = Marshal.AllocHGlobal(accentSize);
-                Marshal.StructureToPtr(accent, accentPtr, false);
-
-                var data = new WindowCompositionAttributeData
-                {
-                    Attribute = WindowCompositionAttribute.WCA_ACCENT_POLICY,
-                    SizeOfData = accentSize,
-                    Data = accentPtr
-                };
-
-                SetWindowCompositionAttribute(windowHelper.Handle, ref data);
-                Marshal.FreeHGlobal(accentPtr);
-            }
-            catch (Exception)
-            {
-                // Fallback gracefully if Win32 Acrylic is not supported (e.g. older Windows versions or non-Windows runtimes)
-                MainBorder.Background = new SolidColorBrush(Color.FromArgb(180, 20, 20, 22));
-            }
-        }
-
-        private void DisableAcrylicBlur()
-        {
-            try
-            {
-                var windowHelper = new WindowInteropHelper(this);
-                var accent = new AccentPolicy
-                {
-                    AccentState = AccentState.ACCENT_DISABLED
-                };
-
-                var accentSize = Marshal.SizeOf(accent);
-                var accentPtr = Marshal.AllocHGlobal(accentSize);
-                Marshal.StructureToPtr(accent, accentPtr, false);
-
-                var data = new WindowCompositionAttributeData
-                {
-                    Attribute = WindowCompositionAttribute.WCA_ACCENT_POLICY,
-                    SizeOfData = accentSize,
-                    Data = accentPtr
-                };
-
-                SetWindowCompositionAttribute(windowHelper.Handle, ref data);
-                Marshal.FreeHGlobal(accentPtr);
-            }
-            catch (Exception) { }
-        }
-
-        #endregion
     }
 }

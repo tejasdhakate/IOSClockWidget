@@ -7,14 +7,22 @@ A lightweight, floating desktop clock widget for Windows inspired by the iOS Loc
 ## Features
 
 - **iOS-Style Layered Clock Face**: Displays the current date (`DDDD, MMMM D`) above a large clock with under-glass glow, top specular highlight, and bottom refraction shadow layers.
-- **Borderless & Draggable**: Runs as a transparent, taskbar-free floating widget (`380 × 220` when collapsed) that you can drag anywhere on your screen. Your position is automatically saved.
-- **Live Customization Drawer**: Double-click the clock face (or right-click → **Customize...**) to expand the settings drawer:
+- **6 macOS-Style Desktop Widgets** (draggable, transparent, theme-synced, persistent positions):
+  - **Calendar**: Month grid with prev/next navigation, today highlight, and Monday/Sunday start toggle.
+  - **System & Battery Monitor**: Live CPU %, RAM usage (GB), and battery % / charging status with toggleable bars.
+  - **Weather**: Live weather via `wttr.in` with custom city setting, `°C / °F` toggle, humidity, wind speed, and refresh button.
+  - **World Clock**: Multi-timezone clock list with `Today` / `Tomorrow` / `Yesterday` offset and preset city toggles.
+  - **Notes & Reminders**: Quick checklist card with add, complete, delete, and clear completed actions saved to `settings.json`.
+  - **Focus / Pomodoro Timer**: Configurable Focus & Break durations, Start/Pause/Reset, progress bar, and completion chime.
+- **Borderless & Draggable**: Every widget runs as a transparent, taskbar-free floating card with saved screen coordinates.
+- **Live Customization & Widget Control Drawer**: Double-click the clock face (or right-click any widget → **Customize...**) to expand the scrollable settings drawer:
   - **Font Style**: Choose from 6 built-in styles (`Segoe UI Semibold`, `Georgia`, `Arial Rounded MT Bold`, `Impact`, `Consolas`, `Segoe Script`).
-  - **Color Tint**: Pick the default `WelcomeGradient`, the `ClearGlass` 3D glass look, 6 quick color presets, or enter any 6-digit hex color.
-  - **Font Size**: Adjust between `48pt` and `96pt`.
-  - **Backdrop Style**: Switch between `Clear` (transparent), `Translucent` (tinted card), and `Acrylic` (Win32 `ACCENT_ENABLE_ACRYLICBLURBEHIND` blur).
+  - **Color Tint**: Shared accent color (`WelcomeGradient`, `ClearGlass`, presets, or custom 6-digit hex).
+  - **Clock Font Size**: Adjust between `48pt` and `96pt`.
+  - **Backdrop Style**: Switch all widgets between `Clear`, `Translucent`, and `Acrylic` (Win32 `ACCENT_ENABLE_ACRYLICBLURBEHIND`).
   - **Background Opacity**: Fine-tune card opacity from `0%` to `100%`.
-  - **Display & Window Options**: Toggle `24-Hour Format`, `Show Seconds`, `Always on Top`, or click `Reset Position` to re-center the widget on your primary monitor.
+  - **Widget Toggles & Controls**: Show/hide each widget, configure Calendar week start, CPU/RAM/Battery bars, Weather city & unit, Timer durations, and World Clock cities.
+  - **Display & Window Options**: Toggle `24-Hour Format`, `Show Seconds`, `Always on Top`, or click `Reset All Positions`.
 - **Persistent Settings & Crash Logging**:
   - Preferences and window coordinates are stored in `settings.json` in the application folder.
   - Unhandled exceptions are logged to `crash_log.txt` in the application folder.

@@ -1,0 +1,73 @@
+<Window x:Class="IOSClockWidget.Widgets.TimerWidgetWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Focus Timer Widget"
+        Width="240"
+        Height="208"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        MouseLeftButtonDown="Window_MouseLeftButtonDown"
+        Loaded="Window_Loaded">
+    <Window.Resources>
+        <ContextMenu x:Key="CardContextMenu">
+            <MenuItem Header="Customize..." Click="Customize_Click"/>
+            <Separator/>
+            <MenuItem Header="Hide Timer" Click="Hide_Click"/>
+        </ContextMenu>
+        <Style x:Key="PillBtn" TargetType="Button">
+            <Setter Property="Background" Value="#33FFFFFF"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="12,5"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="10" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="#4DFFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Border x:Name="CardBorder" CornerRadius="22" Background="#73121214" BorderBrush="#25FFFFFF" BorderThickness="1.2" Margin="10" ContextMenu="{StaticResource CardContextMenu}">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="20" Color="#000000" Opacity="0.4" Direction="270" ShadowDepth="4"/>
+        </Border.Effect>
+        <StackPanel Margin="14,12" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <TextBlock x:Name="ModeText" Text="FOCUS TIMER" Foreground="#75D2FA" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,0,0,6"/>
+
+            <!-- Countdown Display -->
+            <TextBlock x:Name="TimeDisplay" Text="25:00" Foreground="White" FontSize="42" FontWeight="Light" HorizontalAlignment="Center"/>
+
+            <!-- Thin Progress Bar -->
+            <Border Height="5" Width="180" CornerRadius="2.5" Background="#28FFFFFF" Margin="0,8,0,12">
+                <Border x:Name="ProgressBarFill" Height="5" CornerRadius="2.5" Background="#75D2FA" HorizontalAlignment="Left" Width="180"/>
+            </Border>
+
+            <!-- Controls -->
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,6">
+                <Button x:Name="StartPauseBtn" Style="{StaticResource PillBtn}" Content="Start" Margin="0,0,6,0" Click="StartPause_Click"/>
+                <Button Style="{StaticResource PillBtn}" Content="Reset" Click="Reset_Click"/>
+            </StackPanel>
+
+            <!-- Mode Toggle -->
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                <Button x:Name="FocusModeBtn" Style="{StaticResource PillBtn}" Content="Focus" FontSize="10" Padding="9,3" Margin="0,0,4,0" Click="FocusMode_Click"/>
+                <Button x:Name="BreakModeBtn" Style="{StaticResource PillBtn}" Content="Break" FontSize="10" Padding="9,3" Click="BreakMode_Click"/>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>
