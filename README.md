@@ -1,6 +1,14 @@
-# iOS Lockscreen Clock Widget (Windows WPF)
+# iOS Lockscreen Clock & macOS Widgets (Windows WPF)
 
-A lightweight, floating desktop clock widget for Windows inspired by the iOS Lock Screen. Built with WPF on `.NET 10`, it renders a layered "liquid glass" clock face with live customization, acrylic blur support, and persistent settings.
+<p align="center">
+  <img src="assets/app-icon.jpg" alt="iOS Clock & macOS Widgets Icon" width="128" />
+</p>
+
+<p align="center">
+  <img src="assets/screenshot.jpg" alt="iOS Lockscreen Clock & macOS Widgets Desktop Showcase" width="100%" />
+</p>
+
+A lightweight, floating desktop widget suite for Windows inspired by the iOS Lock Screen and macOS Desktop Widgets. Built with WPF on `.NET 10`, it renders a layered "liquid glass" clock face plus 6 macOS-style desktop widgets with live customization, acrylic blur support, and persistent settings.
 
 ---
 
@@ -44,11 +52,13 @@ cd IOSClockWidget
 dotnet run
 ```
 
-To produce a Release build:
+To produce a single-file Windows `.exe`:
 
 ```powershell
-dotnet build -c Release
+dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist
 ```
+
+*(Or download the pre-built **`IOSClockWidget-EXE`** artifact from the **GitHub Actions** tab.)*
 
 ---
 

@@ -1,8 +1,9 @@
-name: Build WPF Widgets
+name: Build WPF Widgets EXE
 
 on:
   push:
     branches: [ "main", "master" ]
+    tags: [ "v*" ]
   workflow_dispatch:
 
 jobs:
@@ -21,11 +22,12 @@ jobs:
       - name: Restore & Build (Release)
         run: dotnet build -c Release
 
-      - name: Publish Single File (win-x64)
-        run: dotnet publish -c Release -r win-x64 --self-contained false -o dist
+      - name: Publish Single-File EXE (win-x64)
+        run: dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist
 
-      - name: Upload Artifact
+      - name: Upload EXE Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: IOSClockWidget-win-x64
-          path: dist/*
+          name: IOSClockWidget-EXE
+          path: dist/IOSClockWidget.exe
+          if-no-files-found: error
